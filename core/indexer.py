@@ -530,6 +530,8 @@ class IndexManager:
         cell_keyword: str = None,
         match_mode: str = 'fuzzy',
         sort_mode: str = 'filename_asc',
+        name_keyword: str = None,
+        alias_sheet_keywords: List[str] = None,
     ) -> List[Dict]:
         conn = self._conn()
         cursor = conn.cursor()
@@ -542,12 +544,24 @@ class IndexManager:
         conditions = []
         params = []
 
-        if filename_keyword:
+        if name_keyword:
+            # 文件名与子表名共用一个输入框：两者任一匹配即可。
+            filename_clause, filename_value = self._build_match_clause(
+                'f.filename', name_keyword, match_mode
+            )
+            name_sheets = [name_keyword]
+            name_sheets.extend(alias_sheet_keywords or [])
+            sheet_cond, sheet_params = self._build_sheet_name_condition(name_sheets, match_mode)
+            conditions.append(f'({filename_clause} OR {sheet_cond})')
+            params.append(filename_value)
+            params.extend(sheet_params)
+
+        if filename_keyword and not name_keyword:
             clause, value = self._build_match_clause('f.filename', filename_keyword, match_mode)
             conditions.append(clause)
             params.append(value)
 
-        if sheet_keywords:
+        if sheet_keywords and not name_keyword:
             deduped = []
             seen = set()
             for kw in sheet_keywords:
@@ -621,9 +635,14 @@ class IndexManager:
         cell_keyword: str = None,
         match_mode: str = 'fuzzy',
         sort_mode: str = 'filename_asc',
+        name_keyword: str = None,
+        alias_sheet_keywords: List[str] = None,
     ) -> List[Dict]:
-        """综合搜索"""
-        if not sheet_keywords and not filename_keyword and not cell_keyword:
+        """综合搜索
+
+        name_keyword 是合并后的「文件名 / 子表名」输入：文件名或子表名任一匹配即可。
+        """
+        if not name_keyword and not sheet_keywords and not filename_keyword and not cell_keyword:
             return []
         return self._fetch_grouped_results(
             sheet_keywords=sheet_keywords,
@@ -631,6 +650,8 @@ class IndexManager:
             cell_keyword=cell_keyword,
             match_mode=match_mode,
             sort_mode=sort_mode,
+            name_keyword=name_keyword,
+            alias_sheet_keywords=alias_sheet_keywords,
         )
 
     def get_sheets_without_cell_text(self) -> List[Dict]:
