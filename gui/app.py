@@ -2,8 +2,11 @@
 import csv
 import logging
 import os
+import signal
 import subprocess
 import sys
+import tempfile
+import time
 from string import Template
 
 import yaml
@@ -19,12 +22,13 @@ from PyQt5.QtWidgets import (
 )
 from PyQt5.QtCore import (
     Qt, QThread, pyqtSignal, QSettings, QTimer, QEvent,
-    QEasingCurve, QPoint, QPointF, QPropertyAnimation, QRectF
+    QEasingCurve, QPoint, QPointF, QPropertyAnimation, QRectF, QLockFile
 )
 from PyQt5.QtGui import (
     QBrush, QColor, QIcon, QFont, QFontDatabase, QKeySequence, QPalette,
     QPainter, QPainterPath, QPen
 )
+from PyQt5.QtNetwork import QLocalServer, QLocalSocket
 
 from core.indexer import IndexManager
 from core.alias_parser import parse_sheet_alias_file
@@ -3474,6 +3478,64 @@ def _fix_macos_app_title(retry=0):
         pass
 
 
+_SINGLE_INSTANCE_KEY = 'XlsxSearcher.instance.v1'
+
+
+def _notify_running_instance(timeout_ms=1500):
+    """如果已有实例在运行，通知它显示窗口并返回 True。"""
+    deadline = time.monotonic() + max(0, timeout_ms) / 1000.0
+    while True:
+        socket = QLocalSocket()
+        socket.connectToServer(_SINGLE_INSTANCE_KEY)
+        if socket.waitForConnected(400):
+            try:
+                socket.write(b'show')
+                socket.flush()
+                socket.waitForBytesWritten(300)
+            finally:
+                socket.disconnectFromServer()
+            return True
+        if time.monotonic() >= deadline:
+            return False
+        QThread.msleep(80)
+
+
+def _acquire_instance_lock():
+    """跨平台单实例锁；失败说明已有实例持锁。"""
+    lock_path = os.path.join(tempfile.gettempdir(), 'XlsxSearcher.instance.lock')
+    lock = QLockFile(lock_path)
+    lock.setStaleLockTime(10_000)
+    if lock.tryLock(100):
+        return lock
+    return None
+
+
+def _install_single_instance_server(window):
+    """注册单实例监听；已有实例占用时返回 None。"""
+    QLocalServer.removeServer(_SINGLE_INSTANCE_KEY)
+    server = QLocalServer(window)
+    if not server.listen(_SINGLE_INSTANCE_KEY):
+        return None
+
+    def _on_new_connection():
+        while server.hasPendingConnections():
+            connection = server.nextPendingConnection()
+            try:
+                connection.waitForReadyRead(80)
+                connection.readAll()
+            except Exception:
+                pass
+            window.show()
+            if window.isMinimized():
+                window.showNormal()
+            window.raise_()
+            window.activateWindow()
+            connection.disconnectFromServer()
+
+    server.newConnection.connect(_on_new_connection)
+    return server
+
+
 def run_app():
     """启动应用程序"""
     _fix_macos_cfbundle_name()
@@ -3484,11 +3546,49 @@ def run_app():
         QApplication.setAttribute(Qt.AA_UseHighDpiPixmaps, True)
     app = QApplication(sys.argv)
 
+    # 所有平台的重复启动都收敛到同一个实例；已有实例会把窗口唤到前台。
+    instance_lock = _acquire_instance_lock()
+    if instance_lock is None:
+        _notify_running_instance()
+        return
+
     icon_path = _get_icon_path()
     if os.path.exists(icon_path):
         app.setWindowIcon(QIcon(icon_path))
 
     window = XlsxSearcherApp()
+    window._instance_lock = instance_lock
+
+    # 让终端里的 Ctrl+C / SIGTERM 也走正常退出流程，而不是在 Qt
+    # 事件处理函数里抛出 KeyboardInterrupt 导致 abort。
+    # 信号处理函数只记录标记，真正退出交给 Qt 定时器，避免在 C 调用
+    # （例如启动阶段的 ctypes）里直接操作 Qt 对象。
+    termination_requested = [False]
+
+    def _handle_termination_signal(signum, frame):
+        termination_requested[0] = True
+
+    def _check_termination():
+        if termination_requested[0]:
+            termination_requested[0] = False
+            window._quit_app()
+
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        try:
+            signal.signal(sig, _handle_termination_signal)
+        except (ValueError, OSError):
+            pass
+    signal_timer = QTimer()
+    signal_timer.setInterval(150)
+    signal_timer.timeout.connect(_check_termination)
+    signal_timer.start()
+    window._signal_timer = signal_timer
+
+    instance_server = _install_single_instance_server(window)
+    if instance_server is None:
+        logging.warning("无法注册单实例监听，继续以普通模式启动")
+    else:
+        window._instance_server = instance_server
 
     # 托盘可用时，关闭窗口只隐藏，不因“最后窗口关闭”而退出应用
     if window.tray_icon is not None:
