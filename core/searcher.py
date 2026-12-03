@@ -34,16 +34,27 @@ class Searcher:
         cell_keyword: str = None,
         match_mode: str = 'fuzzy',
         sort_mode: str = 'filename_asc',
+        name_keyword: str = None,
     ) -> List[Dict]:
         """
         搜索xlsx文件
-        @param sheet_keyword: 子表名称关键字
-        @param filename_keyword: 文件名关键字
+        @param sheet_keyword: 子表名称关键字（兼容旧接口）
+        @param filename_keyword: 文件名关键字（兼容旧接口）
         @param cell_keyword: 单元格内容关键字
         @param match_mode: 匹配模式 exact / prefix / fuzzy
         @param sort_mode: 排序方式
+        @param name_keyword: 合并后的文件名/子表名关键字，任一匹配即可
         @return: 搜索结果列表
         """
+        if name_keyword:
+            return self.index_manager.search(
+                name_keyword=name_keyword,
+                alias_sheet_keywords=self._resolve_sheet_keywords(name_keyword, match_mode),
+                cell_keyword=cell_keyword,
+                match_mode=match_mode,
+                sort_mode=sort_mode,
+            )
+
         if not sheet_keyword and not filename_keyword and not cell_keyword:
             return []
 

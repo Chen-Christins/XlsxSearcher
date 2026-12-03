@@ -81,7 +81,7 @@ Comments are `#`, `::`, or `REM`. The parser tries encodings UTF-8-SIG → UTF-8
 
 - **Index database**: `~/.local/XlsxSearcher/index.db` on all platforms. `clear_index()` wipes this user-level database (affects the app globally, not just the workspace).
 - **Preview panel**: bound to `Ctrl+`` toggle. Shows rows starting from `start_row`/`start_col` around the first hit. Hit cells are highlighted; the current hit is marked distinctly.
-- **Search history**: last 15 search combinations persisted via `QSettings` (macOS: `~/Library/Preferences/com.XlsxSearcher.XlsxSearcher.plist`).
+- **Search input**: one merged file/sheet field matches either `filename` or `sheet_name` (OR); cell content remains a separate field. There is no recent-search history anymore.
 - **Scanner DFS**: uses `os.scandir` with an explicit stack (not `os.walk`), skips directories whose name starts with `.`. Files are sorted by full path before processing for better disk locality.
 - **Progress reporting**: batch interval is every 16 files to reduce GUI signal overhead.
 - **Upsert batch writes**: `upsert_files_batch()` preserves existing `cell_text` across re-scans by querying old values before the DELETE+INSERT cycle. When a file's sheet-name list is unchanged since the last scan, the sheets rows are NOT rebuilt — only `xlsx_files.modified_time` is updated, so deep-indexed `cell_text` is trivially retained. Using `add_file()` instead of the batch method on updated files will wipe `cell_text` to NULL.

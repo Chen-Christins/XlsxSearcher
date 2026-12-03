@@ -6,20 +6,18 @@ Excel Config Table Search Tool — Quickly locate sheets and cell data in xlsx/x
 
 ## Features
 
-- 🔍 **Sheet Search**: Search by sheet name, supports fuzzy, prefix, and exact matching
-- 📁 **File Search**: Search by file name, supports fuzzy, prefix, and exact matching
+- 🔍 **File / Sheet Search**: One input matches either the file name or sheet name, with fuzzy, prefix, and exact modes
 - 🧬 **Cell Search**: Search by actual cell content — quickly find "which table contains this value"
 - 🎯 **Hit Navigation**: Auto-jump to the first hit after cell search, with hit coordinate display
 - 👁️ **Sheet Preview**: Preview sheet content instantly upon selection, no need to open Excel
 - ✨ **Preview Highlight**: Matching cells in the current preview are highlighted; the current hit is marked with emphasis
 - 🔎 **In-Preview Search**: Continue searching within the current sheet, with Previous/Next hit navigation
-- 📊 **Combined Search**: Search by sheet name, file name, and cell content simultaneously
+- 📊 **Combined Search**: Combine file / sheet name with cell content
 - 🧭 **View Switch**: Toggle between grouped-by-file view and flat list view
 - ↕️ **Result Sorting**: Sort results by file name or number of matching sheets
 - 📈 **Result Statistics**: Status bar shows real-time count of matching files and sheets
 - 🧾 **Index Status**: Displays scanned file count, sheet count, deep index coverage, and pending count
 - 🏷️ **Alias Mapping**: Import mapping files to search Chinese sheet names using English config names, and show each sheet's aliases in results
-- 🕘 **Recent Searches**: Save the last 15 search combinations, one-click restore
 - 📂 **Open File**: Double-click or use button to open file directly in Excel
 - 🎯 **Locate in Finder**: Reveal and select the file in Explorer/Finder
 - 📋 **Copy Path**: One-click copy full file path to clipboard
@@ -54,14 +52,12 @@ python main.py
 2. The program auto-scans all `xlsx` / `xlsm` / `xls` files in the directory and builds an index
 3. Click **"Deep Index"** to extract cell contents from all sheets (one-time operation; subsequent incremental scans are unaffected)
 4. Enter keywords in the search box:
-   - **Sheet Name**: Search by sheet name
-   - **File Name**: Search by file name
+   - **File / Sheet Name**: Enter a file name, sheet name, or English config alias — either match works
    - **Cell Value**: Search by actual cell content
 5. Search options:
    - **Match Mode**: Fuzzy / Prefix / Exact
    - **Sort By**: File Name A-Z / File Name Z-A / Most Sheets / Fewest Sheets
    - **View**: Group View / List View
-   - **Recent**: Quickly restore recently used search criteria
 6. **Click any result** → the preview panel below shows the sheet content
    - If **cell search** is active, it auto-jumps to the first hit and highlights matching cells
    - The preview header shows hit count and current hit coordinates
