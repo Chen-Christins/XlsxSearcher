@@ -146,7 +146,7 @@ Application config `app.yml` is located at the project root. You can customize v
 # XlsxSearcher application configuration
 app:
   name: XlsxSearcher
-  version: "1.5.0"          # App version, update here before release
+  version: "1.5.1"          # App version, update here before release
   icon: icons/app_icon.png   # Runtime window icon
   data_dir: ~/.local/XlsxSearcher  # Database and log directory
 ```
