@@ -1,7 +1,9 @@
 """XlsxSearcher 主界面 - PyQt5 版本"""
 import csv
+import locale
 import logging
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -932,6 +934,7 @@ class ModernDialog(QDialog):
         body = QLabel(text)
         body.setObjectName('dialogText')
         body.setWordWrap(True)
+        body.setTextFormat(Qt.PlainText)
         body.setTextInteractionFlags(Qt.TextSelectableByMouse)
         layout.addWidget(body)
 
@@ -1204,6 +1207,51 @@ class PreviewWorker(QThread):
                 self.error.emit(str(e))
 
 
+_ANSI_ESCAPE_RE = re.compile(r'\x1b\[[0-?]*[ -/]*[@-~]')
+
+
+def _clean_command_output(text: str) -> str:
+    """去掉 ANSI 颜色控制符并统一换行。"""
+    text = _ANSI_ESCAPE_RE.sub('', text)
+    return text.replace('\r\n', '\n').replace('\r', '\n')
+
+
+def _decode_command_output(raw: bytes) -> str:
+    """解码 git/svn 输出。
+
+    Windows 上 svn 等命令行工具可能按系统 ANSI 代码页（中文系统通常是
+    GBK/CP936）输出，不能假定一定是 UTF-8。这里按 BOM/UTF-8、系统首选
+    编码、Windows 常见代码页依次严格尝试，避免把中文解成替换字符。
+    """
+    if not raw:
+        return ''
+    candidates = ['utf-8-sig', 'utf-8']
+    preferred = locale.getpreferredencoding(False)
+    if preferred:
+        candidates.append(preferred)
+    if sys.platform == 'win32':
+        candidates.extend(['gb18030', 'gbk', 'cp936', 'big5', 'mbcs'])
+    else:
+        candidates.append('gb18030')
+
+    tried = set()
+    for encoding in candidates:
+        key = encoding.lower()
+        if key in tried:
+            continue
+        tried.add(key)
+        try:
+            text = raw.decode(encoding)
+        except (UnicodeDecodeError, LookupError):
+            continue
+        if encoding not in ('utf-8', 'utf-8-sig'):
+            logging.info("VCS 输出使用 %s 解码", encoding)
+        return _clean_command_output(text)
+
+    fallback = preferred or 'utf-8'
+    return _clean_command_output(raw.decode(fallback, errors='replace'))
+
+
 class VcsUpdateWorker(QThread):
     """版本控制更新工作线程：自动识别 git/svn 并执行更新"""
     finished = pyqtSignal(str, float)  # output_text, duration
@@ -1238,22 +1286,22 @@ class VcsUpdateWorker(QThread):
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 shell=False,
-                encoding='utf-8',
-                errors='replace',
             )
-            lines = []
-            for line in proc.stdout:
-                if self._cancelled:
-                    proc.terminate()
-                    return
-                lines.append(line)
+            chunks = []
+            if proc.stdout is not None:
+                for chunk in proc.stdout:
+                    if self._cancelled:
+                        proc.terminate()
+                        return
+                    chunks.append(chunk)
             proc.wait()
             duration = time.time() - start
+            output = _decode_command_output(b''.join(chunks))
 
             if proc.returncode != 0:
-                self.error.emit(f'命令返回非零: {proc.returncode}\n' + ''.join(lines))
+                self.error.emit(f'命令返回非零: {proc.returncode}\n{output}')
             else:
-                self.finished.emit(''.join(lines), duration)
+                self.finished.emit(output, duration)
         except FileNotFoundError:
             self.error.emit('未找到命令，请确认 svn/git 已安装并添加到 PATH 环境变量')
         except Exception as e:

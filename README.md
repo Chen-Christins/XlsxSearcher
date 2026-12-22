@@ -146,7 +146,7 @@ pyinstaller --onedir --windowed --name XlsxSearcher \
 # XlsxSearcher 应用配置
 app:
   name: XlsxSearcher
-  version: "1.5.0"          # 版本号，发布时修改此处
+  version: "1.5.1"          # 版本号，发布时修改此处
   icon: icons/app_icon.png   # 运行时窗口图标
   data_dir: ~/.local/XlsxSearcher  # 数据库和日志存放目录
 ```
